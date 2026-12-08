@@ -20,8 +20,11 @@ export function Preloader() {
       window.sessionStorage.getItem("noir-preloader-seen") === "1";
 
     if (alreadyPlayed || prefersReducedMotion()) {
-      setVisible(false);
-      return;
+      if (overlayRef.current) {
+        overlayRef.current.style.display = "none";
+      }
+      const rafId = window.requestAnimationFrame(() => setVisible(false));
+      return () => window.cancelAnimationFrame(rafId);
     }
 
     const ctx = gsap.context(() => {

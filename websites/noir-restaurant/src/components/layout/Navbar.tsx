@@ -11,7 +11,8 @@ import { AnimatedButton } from "@/components/ui/AnimatedButton";
 export function Navbar() {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const mobileOpen = openPath === pathname;
   const headerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -22,10 +23,6 @@ export function Navbar() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
 
   useEffect(() => {
     if (mobileOpen) {
@@ -111,7 +108,9 @@ export function Navbar() {
 
             <button
               type="button"
-              onClick={() => setMobileOpen((prev) => !prev)}
+              onClick={() =>
+                setOpenPath((prev) => (prev === pathname ? null : pathname))
+              }
               aria-label={mobileOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileOpen}
               className="flex h-10 w-10 items-center justify-center border border-[#C9A86A]/35 text-[#F4EFE6] transition-colors hover:border-[#C9A86A] hover:text-[#C9A86A] lg:hidden"
@@ -153,7 +152,7 @@ export function Navbar() {
                     >
                       <Link
                         href={item.href}
-                        onClick={() => setMobileOpen(false)}
+                        onClick={() => setOpenPath(null)}
                         className={`flex items-baseline justify-between border-b border-[#C9A86A]/12 pb-3 font-serif text-3xl font-light tracking-wide transition-colors ${
                           isActive ? "text-[#C9A86A]" : "text-[#F4EFE6]"
                         }`}
@@ -176,7 +175,7 @@ export function Navbar() {
               </div>
               <Link
                 href="/reservations"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => setOpenPath(null)}
                 className="flex w-full items-center justify-center gap-2 border border-[#C9A86A] bg-[#C9A86A] py-3.5 text-xs font-medium tracking-[0.24em] text-[#070708] uppercase"
               >
                 <span>Reserve a Table</span>

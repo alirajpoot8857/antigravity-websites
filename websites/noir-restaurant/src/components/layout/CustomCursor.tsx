@@ -7,14 +7,12 @@ export function CustomCursor() {
   const ringRef = useRef<HTMLDivElement>(null);
   const dotRef = useRef<HTMLDivElement>(null);
   const [label, setLabel] = useState<string>("");
-  const [enabled, setEnabled] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const finePointer = window.matchMedia("(pointer: fine)").matches;
     if (!finePointer || prefersReducedMotion()) return;
 
-    setEnabled(true);
     const ring = ringRef.current;
     const dot = dotRef.current;
     if (!ring || !dot) return;
@@ -73,8 +71,6 @@ export function CustomCursor() {
       document.removeEventListener("mouseleave", onLeave);
     };
   }, []);
-
-  if (!enabled) return null;
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[90]">
