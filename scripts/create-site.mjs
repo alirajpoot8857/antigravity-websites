@@ -112,7 +112,7 @@ async function main() {
     throw new Error("This application does not contain Next.js");
   }
 
-  const projectName = `ag-${slug}`;
+  const projectName = `sylvaxo-${slug}`;
 
   // Runs inside the Vercel project's Root Directory.
   // Exit 0 = skip build; exit 1 = continue build.
