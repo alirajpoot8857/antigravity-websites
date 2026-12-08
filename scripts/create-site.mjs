@@ -21,22 +21,29 @@ function loadEnv() {
     if (index < 0) continue;
 
     const key = trimmed.slice(0, index).trim();
-    const value = trimmed.slice(index + 1).trim().replace(/^["']|["']$/g, "");
+    const value = trimmed
+      .slice(index + 1)
+      .trim()
+      .replace(/^["']|["']$/g, "");
 
     process.env[key] ||= value;
   }
 }
 
-function git(args) {
+function git(args, options = {}) {
   const result = spawnSync("git", args, {
     cwd: ROOT,
     encoding: "utf8",
-    stdio: "inherit",
+    stdio: options.capture ? "pipe" : "inherit",
   });
 
   if (result.status !== 0) {
-    throw new Error(`Git failed: ${args.join(" ")}`);
+    throw new Error(
+      `Git failed: ${args.join(" ")}\n${result.stderr || ""}`
+    );
   }
+
+  return result.stdout?.trim() || "";
 }
 
 async function api(endpoint, method = "GET", body) {
@@ -61,6 +68,7 @@ async function api(endpoint, method = "GET", body) {
     const error = new Error(
       data.error?.message || data.message || `HTTP ${response.status}`
     );
+
     error.status = response.status;
     throw error;
   }
@@ -83,6 +91,12 @@ async function main() {
     throw new Error("Example: node scripts/create-site.mjs restaurant");
   }
 
+  const branch = git(["branch", "--show-current"], { capture: true });
+
+  if (branch !== "main") {
+    throw new Error(`Switch to main branch first. Current branch: ${branch}`);
+  }
+
   const directory = `websites/${slug}`;
   const appPath = path.join(ROOT, directory);
 
@@ -100,19 +114,20 @@ async function main() {
 
   const projectName = `ag-${slug}`;
 
-  console.log("\n1. Checking Git changes...");
+  // Runs inside the Vercel project's Root Directory.
+  // Exit 0 = skip build; exit 1 = continue build.
+  const ignoreCommand =
+    "git diff --quiet HEAD^ HEAD -- .; code=$?; " +
+    'if [ "$code" -eq 0 ]; then exit 0; else exit 1; fi';
 
-  const changes = spawnSync(
-    "git",
+  console.log("\n1. Checking local website changes...");
+
+  const changes = git(
     ["status", "--porcelain", "--", directory],
-    { cwd: ROOT, encoding: "utf8" }
+    { capture: true }
   );
 
-  if (changes.status !== 0) {
-    throw new Error("Could not check Git changes");
-  }
-
-  if (changes.stdout.trim()) {
+  if (changes) {
     git(["add", "--", directory]);
 
     git([
@@ -123,46 +138,91 @@ async function main() {
       directory,
     ]);
   } else {
-    console.log("No new changes in this website.");
+    console.log("No new website changes.");
   }
 
-  console.log("\n2. Pushing website to GitHub...");
-  git(["push", "origin", "main"]);
+  console.log("\n2. Checking Vercel project...");
 
-  console.log("\n3. Checking Vercel project...");
-
-  let exists = false;
+  let project;
+  let created = false;
 
   try {
-    await api(`/v9/projects/${encodeURIComponent(projectName)}`);
-    exists = true;
+    project = await api(
+      `/v9/projects/${encodeURIComponent(projectName)}`
+    );
+
+    console.log(`Project ${projectName} already exists.`);
   } catch (error) {
     if (error.status !== 404) throw error;
-  }
 
-  if (exists) {
-    console.log(`Project ${projectName} already exists.`);
-  } else {
-    console.log("\n4. Creating Vercel project...");
+    console.log("\n3. Creating Vercel project...");
 
-    const result = await api("/v11/projects", "POST", {
+    project = await api("/v11/projects", "POST", {
       name: projectName,
       framework: "nextjs",
       rootDirectory: directory,
+      commandForIgnoringBuildStep: ignoreCommand,
       gitRepository: {
         type: "github",
         repo: GITHUB_REPO,
       },
     });
 
-    console.log("Vercel project created:", result.name);
+    created = true;
+
+    console.log("Project created:", project.name);
   }
+
+  if (!created) {
+    console.log("\n4. Updating project configuration...");
+
+    project = await api(
+      `/v9/projects/${encodeURIComponent(projectName)}`,
+      "PATCH",
+      {
+        framework: "nextjs",
+        rootDirectory: directory,
+        commandForIgnoringBuildStep: ignoreCommand,
+      }
+    );
+
+    console.log("Project configuration updated.");
+  }
+
+  // A new project needs a fresh commit to trigger its first deployment.
+  // This marker is only added when the project is newly created
+  // and there are no website changes to push.
+  if (created && !changes) {
+    console.log("\n5. Creating initial deployment trigger...");
+
+    const markerPath = path.join(appPath, ".vercel-deploy-trigger");
+
+    fs.writeFileSync(
+      markerPath,
+      `Initial deployment trigger: ${new Date().toISOString()}\n`
+    );
+
+    git(["add", "--", directory]);
+
+    git([
+      "commit",
+      "-m",
+      `chore: trigger initial deployment for ${slug}`,
+      "--",
+      directory,
+    ]);
+  }
+
+  console.log("\n6. Pushing to GitHub...");
+
+  git(["push", "origin", "main"]);
 
   console.log("\nSetup completed.");
   console.log("Project:", projectName);
-  console.log("Root directory:", directory);
-  console.log("Dashboard: https://vercel.com/dashboard");
-  console.log("Check Deployments to confirm the live URL.");
+  console.log("Root Directory:", directory);
+  console.log("GitHub:", `https://github.com/${GITHUB_REPO}`);
+  console.log("Dashboard:", "https://vercel.com/dashboard");
+  console.log("Check Deployments to confirm the result.");
 }
 
 main().catch((error) => {
